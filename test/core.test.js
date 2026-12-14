@@ -52,11 +52,51 @@ test('instrumentation writes only browser HTML in the disposable copy and is rep
         const output = path.join(mappings[root], entry.path.slice(root.length + 1));
         if (entry.instrumented) {
             const actual = fs.readFileSync(output, 'utf8');
-            assert.ok(actual.startsWith(`<!--mtc:${entry.id}-->${entry.kind === 'browser-phtml' ? '' : '\n'}`));
+            const marker = `<!--mtc:${entry.id}-->`;
+            if (entry.kind === 'browser-phtml') assert.ok(actual.startsWith(marker));
+            else assert.ok(actual.endsWith(marker));
             if (entry.path.endsWith('modal.html')) assert.match(actual, /__mtcTemplateHit/);
-            else assert.equal(actual, `<!--mtc:${entry.id}-->${entry.kind === 'browser-phtml' ? '' : '\n'}${files[entry.path]}`);
+            else assert.equal(actual, entry.kind === 'browser-phtml' ? marker + files[entry.path] : files[entry.path] + marker);
         }
         else assert.equal(fs.existsSync(output), false);
+    }
+});
+
+test('Magento can strip the license and remove a single loader together with its marker', t => {
+    const {source, mappings} = fixture(t);
+    const file = 'view/base/web/templates/fragment.html';
+    const original = '<!-- /** License */ -->\n<div class="busy"><div><img src="<%= image %>"></div></div>\r\n';
+    fs.mkdirSync(path.dirname(path.join(source, 'app/code', file)), {recursive: true});
+    fs.writeFileSync(path.join(source, 'app/code', file), original);
+    const manifest = createManifest({source});
+    instrument({source, mappings, manifest});
+    const entry = manifest.templates.find(item => item.path === 'app/code/' + file);
+    const actual = fs.readFileSync(path.join(mappings['app/code'], file), 'utf8');
+    assert.ok(actual.startsWith(original.slice(0, original.indexOf('<%='))));
+    assert.match(actual, /__mtcTemplateHit/);
+    assert.ok(actual.endsWith(`</div><!--mtc:${entry.id}--></div>\r\n`));
+});
+
+test('presence stays outside ambiguous, raw text and inert fragments', t => {
+    const {source, mappings} = fixture(t);
+    const files = {
+        'multi.html': '<div><b><%= value %></b></div><div><i></i></div>',
+        'conditional.html': '<div><% if (visible) { %><i></i><% } %></div>',
+        'nested.html': '<div data-bind="if: open"><template><%= value %></template></div>',
+        'mixed.html': '<div data-bind="text: label"><span><%= value %></span></div>',
+        'dynamic.html': '<div data-bind="if: <%= condition %>"><span>Content</span></div>',
+        'shorthand.html': '<div if="open"><span><%- value %></span></div>',
+        'node.html': '<if args="open"><span><%= value %></span></if>',
+        'text.html': '<textarea><%= value %></textarea>',
+        'inert.html': '<template><div><%= value %></div></template>'
+    };
+    for (const [file, html] of Object.entries(files)) fs.writeFileSync(path.join(source, 'app/code', file), html);
+    const manifest = createManifest({source});
+    instrument({source, mappings, manifest});
+    for (const file of Object.keys(files)) {
+        const entry = manifest.templates.find(item => item.path === 'app/code/' + file);
+        const actual = fs.readFileSync(path.join(mappings['app/code'], file), 'utf8');
+        assert.ok(actual.endsWith(`<!--mtc:${entry.id}-->`), file);
     }
 });
 

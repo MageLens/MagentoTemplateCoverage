@@ -213,8 +213,10 @@ npm run test:browser -- /path/to/magento /path/to/cypress/node_modules/cypress
 npm pack --dry-run
 ```
 
-The browser harness uses the supplied Magento checkout's real Knockout, renderer,
-Underscore, `mage/template`, UI literal renderer and modal HTML. It fetches the legacy
+The browser harness uses the supplied Magento or Mage-OS checkout's real Knockout,
+renderer, Underscore, `mage/template`, UI literal renderer, modal HTML and block loader.
+It checks that each loading cycle restores checkout controls, removes the mask
+and leaves no loader marker for a fresh collector on the same page. It fetches the legacy
 jQuery engine at the revision and SHA-256 in `test/browser/engines-lock.json`, cached
 in browser artifacts. It never modifies the Magento checkout. Tests assert exact
 source IDs, real counters, false-body zeros, cached rerenders and unchanged rendering.

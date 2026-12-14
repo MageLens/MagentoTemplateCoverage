@@ -59,6 +59,51 @@ describe('browser template coverage', () => {
     });
 });
 
+describe('Magento block loader', { testIsolation: false }, () => {
+    before(() => {
+        cy.visit('/');
+        cy.get(selectors.ready).should('have.text', 'Ready');
+    });
+
+    it('removes the Magento block loader and restores checkout controls', () => {
+        cy.window().then(async win => {
+            const modules = ['ko', 'Magento_Ui/js/block-loader', 'Magento_Ui/js/lib/knockout/template/loader'];
+            const [ko, init, loader] = await new Promise((resolve, reject) =>
+                win.require(modules, (...dependencies) => resolve(dependencies), reject));
+            init('data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=');
+            // Wait for the text dependency used by the block-loader binding.
+            await loader.loadTemplate('ui/block-loader');
+            const host = win.document.createElement('section');
+            host.id = 'checkout';
+            host.setAttribute('data-bind', 'blockLoader: busy');
+            host.innerHTML = '<input><select></select><input disabled>';
+            win.document.body.append(host);
+            const counts = [];
+            const disabled = () => [...host.querySelectorAll('input, select')].map(control => control.disabled);
+            const busy = ko.observable(false);
+            ko.applyBindings({busy}, host);
+            for (let cycle = 0; cycle < 3; cycle++) {
+                busy(true);
+                expect(host.querySelectorAll('.loading-mask')).to.have.length(1);
+                expect(host.classList.contains('_block-content-loading')).to.equal(true);
+                expect(disabled()).to.deep.equal([true, true, true]);
+                busy(false);
+                expect(host.querySelectorAll('.loading-mask')).to.have.length(0);
+                expect(host.classList.contains('_block-content-loading')).to.equal(false);
+                expect(disabled()).to.deep.equal([false, false, true]);
+                counts.push(host.childNodes.length);
+            }
+            expect(counts, 'only the three original controls remain after each cycle').to.deep.equal([3, 3, 3]);
+        });
+    });
+
+    it('excludes the removed loader when collection restarts on the same document', () => {
+        // The adapter scans the retained document again before this test.
+        cy.get('#checkout').should('exist').find('.loading-mask').should('not.exist');
+        cy.get('#checkout input:first').should('be.enabled');
+    });
+});
+
 describe('retained document', { testIsolation: false }, () => {
     before(() => {
         cy.visit('/');
