@@ -20,9 +20,9 @@ if (!process.argv[2]) {
     process.exit(1);
 }
 const magento = path.resolve(process.argv[2]);
-const ui = fs.existsSync(path.join(magento, 'app/code/Magento/Ui'))
-    ? path.join(magento, 'app/code/Magento/Ui/view/base/web')
-    : path.join(magento, 'vendor/magento/module-ui/view/base/web');
+const ui = ['app/code/Magento/Ui', 'vendor/magento/module-ui', 'vendor/mage-os/module-ui']
+    .map(root => path.join(magento, root, 'view/base/web')).find(dir => fs.existsSync(dir));
+if (!ui) throw new Error(`Cannot find Magento UI assets in ${magento}`);
 const cypressModule = path.resolve(process.argv[3] || path.join(magento, 'cypress/node_modules/cypress'));
 const output = path.resolve(process.argv[4] || path.join(__dirname, '../../coverage/browser'));
 
@@ -48,6 +48,7 @@ window.choose = function choose(value) { if(value) { window.calls++; return 'yes
         row: '<tr id="table-row"><td>Table fragment</td></tr>',
         hidden: '<div hidden>Attached but hidden: this metric is DOM presence</div>',
         legacy: '<div id="legacy-content">Legacy admin content</div>',
+        'block-loader': fs.readFileSync(path.join(ui, 'templates/block-loader.html'), 'utf8'),
         bindings: fs.readFileSync(path.join(__dirname, 'bindings.html'), 'utf8'),
         ...Object.fromEntries(['underscore', 'jquery', 'jquery-child', 'literal', 'inline'].map(name =>
             [name, fs.readFileSync(path.join(__dirname, `${name}.html`), 'utf8')]))
@@ -83,7 +84,7 @@ window.choose = function choose(value) { if(value) { window.calls++; return 'yes
     assert.equal(createHash('sha256').update(jqueryTmpl).digest('hex'), engineLock.sha256, 'Pinned jQuery template engine changed');
     const engineApp = fs.readFileSync(path.join(__dirname, 'engines-app.js'), 'utf8');
     const app = `
-require.config({baseUrl:'/lib',paths:{ko:'knockoutjs/knockout',text:'requirejs/text',Magento_Ui:'/ui','Application_Blog/template':'/templates'}});
+require.config({baseUrl:'/lib',paths:{ko:'knockoutjs/knockout',text:'requirejs/text',Magento_Ui:'/ui','Application_Blog/template':'/templates','ui/template':'/templates'}});
 require(['jquery','ko','mage/template','Magento_Ui/js/lib/knockout/template/renderer'],function($,ko,mageTemplate,renderer){
     ko.bindingHandlers.fixtureDefault={init:function(node,value){node.textContent=String(value());}};ko.bindingHandlers.collapsible=ko.bindingHandlers.fixtureDefault;renderer.addAttribute('collapsible');
     Promise.all(['root','nested','prefetched','detached','transient','row','hidden','modal','bindings'].map(function(name){
@@ -202,7 +203,8 @@ document.getElementById('ready').textContent = 'Ready';`;
                 }
             }
         });
-        if (result.status === 'failed' || result.failures || result.totalFailed || result.totalTests !== 19 || result.totalPassed !== 19) {
+        const expectedTests = 21;
+        if (result.status === 'failed' || result.failures || result.totalFailed || result.totalTests !== expectedTests || result.totalPassed !== expectedTests) {
             throw new Error(`Browser fixture failed: ${result.message || `${result.totalFailed} failures`}`);
         }
         const records = readRecords(hits);
@@ -215,6 +217,8 @@ document.getElementById('ready').textContent = 'Ready';`;
             'preserves Prototype DOM extensions when observation starts before the legacy bundle': ['root', 'legacy'],
             'ignores fetched, detached, unused and inert nested templates': ['root'],
             'tracks nested Knockout, cached rerenders and the real Magento modal': ['root', 'nested', 'modal'],
+            'removes the Magento block loader and restores checkout controls': ['root', 'block-loader'],
+            'excludes the removed loader when collection restarts on the same document': ['root'],
             'retains observations across real page navigation': ['root', 'nested', 'second'],
             'handles table fragments, hidden content and immediate removal': ['root', 'transient', 'row', 'hidden'],
             'initializes the retained document': ['root'],
@@ -226,7 +230,7 @@ document.getElementById('ready').textContent = 'Ready';`;
             'renders legacy jQuery conditions loops escaped values and nested templates': ['inline', 'jquery', 'jquery-child'],
             'renders Magento literals and consumes inert HTML templates': ['inline', 'literal']
         };
-        assert.equal(records.length, 19);
+        assert.equal(records.length, expectedTests);
         const generatedChild = manifest.templates.find(entry => entry.path.endsWith('generated-child.phtml'));
         const renderedOnly = byTitle('links PHP child templates without recording execution');
         assert.equal(renderedOnly.hits[generatedChild.id], undefined);
@@ -256,6 +260,13 @@ document.getElementById('ready').textContent = 'Ready';`;
         assert.equal(retained.hits[rootEntry.id]?.[rootEntry.statements.find(s => s.binding === 'click').id] || 0, 1,
             'Retained-page click accessor is evaluated by the click, not inherited from the preceding test');
         const engineEntry = name => manifest.templates.find(entry => entry.path === templatePaths[name]);
+        const loader = engineEntry('block-loader');
+        const image = loader.statements.find(statement => statement.syntax === 'underscore:interpolate');
+        const loading = byTitle('removes the Magento block loader and restores checkout controls');
+        assert.ok(image, 'The loader image interpolation must be instrumented');
+        assert.equal(loading.hits[loader.id]?.[image.id], 1, 'The loader image is rendered once and cloned on each use');
+        const restarted = byTitle('excludes the removed loader when collection restarts on the same document');
+        assert.equal(restarted.hits[loader.id], undefined, 'A fresh collector must not inherit loader execution');
         const inactive = byTitle('leaves prefetched engines and inert HTML bodies unexecuted');
         for (const name of ['underscore', 'jquery', 'jquery-child', 'literal', 'inline']) {
             assert.equal(Object.keys(inactive.hits[engineEntry(name).id] || {}).length, 0, `Fetched/inert ${name} had execution hits`);
@@ -280,7 +291,7 @@ document.getElementById('ready').textContent = 'Ready';`;
         const retainedScriptHits = byTitle('resets inline script counts on a retained page').hits[scriptEntry.id];
         assert.equal(retainedScriptHits['script:1:f:0'], 1);
         assert.equal(retainedScriptHits['script:2:s:0'] || 0, 0);
-        assert.equal(report.summary.covered, 17);
+        assert.equal(report.summary.covered, 18);
         assert.equal(report.summary.uncovered, 4);
         assert.ok(report.lines.covered > 0 && report.lines.covered < report.lines.total);
         writeReport(report, path.join(output, 'report'));

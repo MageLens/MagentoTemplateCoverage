@@ -17,6 +17,38 @@ test.beforeAll(async ({browser}) => {
     if (process.env.MTC_CHROME_VERSION) expect(browser.version()).toBe(process.env.MTC_CHROME_VERSION);
 });
 
+test('Knockout can clear an Underscore fragment without losing DOM presence', async ({context}, testInfo) => {
+    const source = testInfo.outputPath('source'), copy = testInfo.outputPath('copy');
+    const outputDir = testInfo.outputPath('hits');
+    const original = '<section data-bind="if: open"><b data-bind="text: title"><%= label %></b></section>';
+    fs.mkdirSync(path.join(source, 'templates'), {recursive: true});
+    fs.writeFileSync(path.join(source, 'templates/mixed.html'), original);
+    const manifest = createManifest({source, roots: ['templates']});
+    instrument({source, manifest, mappings: {templates: copy}});
+    const coverage = await registerTemplateCoverage(context, {outputDir});
+    const page = await context.newPage();
+    await page.addScriptTag({path: require.resolve('knockout')});
+    await page.addScriptTag({path: require.resolve('underscore/underscore-umd.js')});
+    for (const html of [original, fs.readFileSync(path.join(copy, 'mixed.html'), 'utf8')]) {
+        const result = await page.evaluate(template => {
+            const host = document.createElement('main');
+            document.body.append(host);
+            host.innerHTML = _.template(template)({label: 'Rendered'});
+            const before = host.textContent;
+            // Knockout removes the children before the mutation observer runs.
+            ko.applyBindings({open: false, title: 'Unused'}, host);
+            return {before, after: host.querySelector('section').textContent};
+        }, html);
+        expect(result).toEqual({before: 'Rendered', after: ''});
+    }
+    await coverage.stop();
+    const [entry] = merge(manifest, readRecords(outputDir)).templates;
+    expect(entry.status).toBe('observed');
+    expect(entry.statements.find(s => s.syntax === 'underscore:interpolate').hits).toBe(1);
+    expect(entry.statements.find(s => s.binding === 'if').hits).toBe(1);
+    expect(entry.statements.find(s => s.binding === 'text').hits).toBe(0);
+});
+
 test('instrumentation preserves inert controls and rendered accessible names', async ({context, page}) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mtc-interaction-'));
     const source = path.join(root, 'source'), copy = path.join(root, 'copy');
