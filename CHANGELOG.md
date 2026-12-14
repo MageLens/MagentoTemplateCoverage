@@ -6,7 +6,7 @@ License: see LICENSE in the repository root.
 
 # Changelog
 
-## Unreleased
+## 2.1.6 - 2026-12-14
 
 - Keep the first node of HTML fragments intact so Magento can strip license comments and remove loading masks. The marker leaves with the mask so a fresh collector on the same page no longer reports the removed loader. Regenerate instrumented copies after upgrading.
 - Preserve DOM presence when Knockout replaces or clears the contents of an Underscore template during binding.
