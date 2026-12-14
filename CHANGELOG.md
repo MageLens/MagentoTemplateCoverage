@@ -6,6 +6,10 @@ License: see LICENSE in the repository root.
 
 # Changelog
 
+## Unreleased
+
+- Keep the first node of HTML fragments intact so Magento can strip license comments and remove loading masks. Regenerate instrumented copies after upgrading.
+
 ## 2.1.5 - 2026-11-27
 
 - Update entities to 9.0.0 for corrected interrupted named references in attributes and faster Alpine and binding analysis, sharing the decoder dependency with parse5. Existing Node.js requirements and CommonJS exports remain unchanged.

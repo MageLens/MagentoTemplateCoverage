@@ -52,12 +52,29 @@ test('instrumentation writes only browser HTML in the disposable copy and is rep
         const output = path.join(mappings[root], entry.path.slice(root.length + 1));
         if (entry.instrumented) {
             const actual = fs.readFileSync(output, 'utf8');
-            assert.ok(actual.startsWith(`<!--mtc:${entry.id}-->${entry.kind === 'browser-phtml' ? '' : '\n'}`));
+            const marker = `<!--mtc:${entry.id}-->`;
+            if (entry.kind === 'browser-phtml') assert.ok(actual.startsWith(marker));
+            else assert.ok(actual.endsWith(marker));
             if (entry.path.endsWith('modal.html')) assert.match(actual, /__mtcTemplateHit/);
-            else assert.equal(actual, `<!--mtc:${entry.id}-->${entry.kind === 'browser-phtml' ? '' : '\n'}${files[entry.path]}`);
+            else assert.equal(actual, entry.kind === 'browser-phtml' ? marker + files[entry.path] : files[entry.path] + marker);
         }
         else assert.equal(fs.existsSync(output), false);
     }
+});
+
+test('HTML fragments retain the leading license and first element through instrumentation', t => {
+    const {source, mappings} = fixture(t);
+    const file = 'view/base/web/templates/fragment.html';
+    const original = '<!-- /** License */ -->\n<div class="busy"><img src="<%= image %>"></div>';
+    fs.mkdirSync(path.dirname(path.join(source, 'app/code', file)), {recursive: true});
+    fs.writeFileSync(path.join(source, 'app/code', file), original);
+    const manifest = createManifest({source});
+    instrument({source, mappings, manifest});
+    const entry = manifest.templates.find(item => item.path === 'app/code/' + file);
+    const actual = fs.readFileSync(path.join(mappings['app/code'], file), 'utf8');
+    assert.ok(actual.startsWith(original.slice(0, original.indexOf('<%='))));
+    assert.match(actual, /__mtcTemplateHit/);
+    assert.ok(actual.endsWith(`</div><!--mtc:${entry.id}-->`));
 });
 
 test('original tree, symlinked destinations and stale inputs are rejected before any write', t => {
