@@ -1,6 +1,6 @@
 {
   "name": "@magelens/magento-template-coverage",
-  "version": "2.1.6",
+  "version": "2.1.7",
   "description": "Magento 2 HTML/PHTML template execution coverage for Cypress and Playwright, including Knockout, Hyva/Alpine and inline JavaScript",
   "license": "MIT",
   "author": {
@@ -72,7 +72,7 @@
   "dependencies": {
     "@babel/core": "7.29.7",
     "@babel/generator": "7.29.8",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "entities": "9.0.0",
     "istanbul-lib-instrument": "6.0.3",
     "mustache": "4.2.0",
@@ -88,5 +88,9 @@
     "morphdom": "2.7.8",
     "typescript": "5.9.3",
     "underscore": "1.13.8"
+  },
+  "overrides": {
+    "semver@>=6.0.0 <6.3.2": "6.3.2",
+    "semver@>=7.0.0 <7.8.6": "7.8.6"
   }
 }
