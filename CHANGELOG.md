@@ -6,6 +6,11 @@ License: see LICENSE in the repository root.
 
 # Changelog
 
+## 2.1.7
+
+- Update Acorn to 8.19.2 so optional properties named `return`, `of`, `class` or `function` parse correctly in bindings and template expressions, including following division operators. Existing Node.js requirements and CommonJS exports remain unchanged.
+- Resolve the development lockfile to security-patched semver 6.3.2/7.8.6 and use the security-patched Chrome for Testing 159.0.8154.112 in the real-browser CI case.
+
 ## 2.1.6 - 2026-12-14
 
 - Keep the first node of HTML fragments intact so Magento can strip license comments and remove loading masks. The marker leaves with the mask so a fresh collector on the same page no longer reports the removed loader. Regenerate instrumented copies after upgrading.
